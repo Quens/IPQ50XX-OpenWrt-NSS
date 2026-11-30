@@ -116,7 +116,7 @@ picks its own memory profile when a radio probes, from the RAM size (see
 | group | boards | memory profile |
 |---|---|---|
 | `std` | 512 MB and 1 GB boards (the release notes list them) | ath11k 512M or 1G by the RAM size (picked at boot), NSS medium |
-| `256m` | Cudy P5, H3C Magic NX30, H3C Magic RC3000 v1, v2 and v3, Ruijie RG-MA3063, TP-Link Archer AX53 v2, TP-Link Archer AX58 v2, TP-Link EX511 v2, Xiaomi CR8806 (also CR8808, CR8809, Redmi AX3000), Xiaomi Redmi AX3000 (single rootfs layout), Xiaomi Mi Router AX3000T v2 | ath11k 256M (picked at boot), NSS low |
+| `256m` | China Unicom VS010, CMCC RAX3000Q, Cudy P5, H3C Magic NX30, H3C Magic RC3000 v1, v2 and v3, Ruijie RG-MA3063, TP-Link Archer AX53 v2, TP-Link Archer AX58 v2, TP-Link EX511 v2, Xiaomi CR8806 (also CR8808, CR8809, Redmi AX3000), Xiaomi Redmi AX3000 (single rootfs layout), Xiaomi Mi Router AX3000T v2 | ath11k 256M (picked at boot), NSS low |
 
 The exact configuration of each group is in `.github/ci/ipq50xx/` (`common.config`
 + `<group>.config` + `kmods-extra.config`) and, for a given release, in the
@@ -1075,6 +1075,46 @@ Macronix NAND has been tried. Back up ART and both rootfs slots over
 serial before flashing, and keep the second slot on stock firmware as a
 fallback - the stock `bootipq` loader picks the slot from BOOTCONFIG.
 Sysupgrade always rewrites the OpenWrt `rootfs` partition in place.
+
+### China Unicom VS010 notes
+
+The stock design is AP-MP02.1, like the H3C Magic NX30 and RC3000 v1:
+`wan` is the IPQ5018's own GE PHY on GMAC0, GMAC1 is the QCA8337 SGMII
+trunk and the LAN jacks sit on switch ports 2/3/4. The stock kernel
+lists ports 1-4 as LAN (`lan_bmp 0x1e`) while the case has three LAN
+sockets, so the device tree declares all four (`lan4` has no jack) and a
+first boot shows which socket is which; if two are swapped, only the
+labels in `ethernet-port@*` change. The 4 MiB the stock TZ takes at
+`0x4ac00000` is reserved, and `nss_region` is cut to 8 MiB. Board data
+comes from `ipq-wifi-cucc_vs010` (calibration variant `CUCC-VS010`),
+caldata from `0:art` at `0x1000` and `0x26800`, MACs at `0xc` and
+`0x12`.
+
+Two rootfs slots, picked by the stock `bootipq` loader from BOOTCONFIG
+and not from a U-Boot variable: sysupgrade always rewrites the OpenWrt
+`rootfs` partition in place, so keep the other slot on stock firmware as
+a fallback. Back up ART over serial before flashing.
+
+### CMCC RAX3000Q notes
+
+OpenWrt carried this board with Wi-Fi disabled (256 MiB was thought too
+small for ath11k). Here both radios are on, on this tree's bindings:
+`q6v5_wcss` with the QCN6122 as user PD 2 on PCIe1 (reset GPIO27), the
+QCN6122 memory regions, `qcom,ath11k-fw-memory-mode = <2>`, an 8 MiB
+`nss_region` and `coherent_pool=512K`, as on the other 256 MiB MP02.1
+boards. Board data is `ipq-wifi-cmcc_rax3000q` (variant
+`CMCC-RAX3000Q`, the QCN6122 blob with byte `0x45c` cleared), caldata
+from `0:art` at `0x1000` and `0x26800`, MACs at `0xc` and `0x12`. The
+fixed 8-bit NAND ECC is gone on purpose: units ship with GigaDevice
+(8-bit) or Dosilicon DS35M1GA (4-bit) flash, and QPIC picks the stock
+strength from the OOB size.
+
+Units exist whose ART carries no MAC (all `0xff`); those come up with a
+random one. Install and upgrade like the VS010: the image goes into the
+`rootfs` partition BOOTCONFIG booted, so sysupgrade rewrites it in place
+and the other slot stays on stock. The upgrade also makes sure
+`bootdelay` is not 0, since the stock U-Boot would then leave no way to
+stop it on the serial console.
 
 ### Netgear WAX630E notes
 

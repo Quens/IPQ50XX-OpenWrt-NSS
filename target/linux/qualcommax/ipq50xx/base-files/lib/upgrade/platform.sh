@@ -409,7 +409,6 @@ platform_do_upgrade() {
 		;;
 	cmcc,mr3000d-ci|\
 	cmcc,pz-l8|\
-	cmcc,rax3000q|\
 	elecom,wrc-x3000gs2|\
 	elecom,wrc-x3000gst2|\
 	iodata,wn-dax3000gr)
@@ -668,11 +667,24 @@ platform_do_upgrade() {
 		remove_oem_ubi_volume kernel
 		nand_do_upgrade "$1"
 		;;
+	cmcc,rax3000q|\
+	cucc,vs010|\
 	ruijie,rg-ma3063)
 		# The stock bootipq loader picks the A/B slot from BOOTCONFIG,
 		# not from U-Boot env: always rewrite the OpenWrt "rootfs"
 		# partition in place.
 		CI_UBIPART="rootfs"
+
+		if [ "$(board_name)" = "cmcc,rax3000q" ]; then
+			# With the stock U-Boot a bootdelay of 0 leaves no way
+			# to stop it on the serial console.
+			local delay
+
+			delay=$(fw_printenv -n bootdelay 2>/dev/null)
+			[ -z "$delay" ] || [ "$delay" -eq "0" ] && \
+				fw_setenv bootdelay 3
+		fi
+
 		nand_do_upgrade "$1"
 		;;
 	zte,t5400)
