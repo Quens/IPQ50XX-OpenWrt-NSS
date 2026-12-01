@@ -68,15 +68,23 @@ one release per build, tagged `ipq50xx-YYYY.MM.DD` (a second build on the same d
 gets `-2`). The newest five are kept. Their kernel module repositories stay
 longer, for the newest eight builds, see below.
 
-**Sysupgrade images only.** Flash `openwrt-qualcommax-ipq50xx-<device>-squashfs-sysupgrade.bin`
-over a running OpenWrt, from LuCI or with `sysupgrade`. There is no factory
-image: a board that is not in official OpenWrt needs a plain OpenWrt image
-built from this tree first (Quick start below), and a board that is gets the
-official one. `sha256sums-<group>.txt` next to the images has the checksums.
-The H3C Magic boards (BX54 EU, NX30, NX54, RC3000) are the exception: they are first
-installed from the stock web UI with their `factory` image
-(`…-squashfs-factory-<model>.bin`), which the release carries next to the
-sysupgrade image; the commit that adds each board has the steps.
+**One sysupgrade image per board, plus a factory image where the board has one.**
+Flash `openwrt-qualcommax-ipq50xx-<device>-squashfs-sysupgrade.bin` over a
+running OpenWrt, from LuCI or with `sysupgrade`.
+`openwrt-qualcommax-ipq50xx-<device>-squashfs-factory.ubi` is the bare UBI
+volume for `ubiformat` from U-Boot, with the kernel inside the volume. The H3C
+Magic boards (BX54 EU, NX30, NX54, RC3000) are installed that way, from U-Boot:
+the `factory-<model>.bin` their stock web UI takes is still built, but the
+release does not publish it. Boards whose stock firmware only takes its own
+container get that too, or instead: ELECOM, I-O DATA, Linksys and MERCUSYS ship
+a `.bin`, GL.iNet and Xunison an `.img`, Netgear a `ui-factory.tar`. The four
+Linksys MR/MX in these groups (MR5500, MX2000, MX5500, SPNMX56) and the AVM
+FRITZ!Box 4050 have no `factory.ubi`: their kernel sits in its own mtd partition,
+so a kernel-less UBI volume would not boot - use their own factory image, or
+install over a running OpenWrt. The TP-Link EX511 v2 has no factory image at all:
+it is installed over a running OpenWrt. A board that is not in official OpenWrt
+still needs a plain OpenWrt image built from this tree first (Quick start below).
+`sha256sums-<group>.txt` next to the images has the checksums.
 
 The Xiaomi Mi Router AX3000T v2 is the exception for the first install: from
 stock it is installed from a RAM-booted initramfs (steps in the commit that adds

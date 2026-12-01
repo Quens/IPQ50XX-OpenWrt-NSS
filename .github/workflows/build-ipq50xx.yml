@@ -4,15 +4,16 @@ name: Build ipq50xx
 # and publishes them together with the build's own kernel module repository:
 #   draft release -> build std + build 256m -> kmod repositories (gh-pages) -> publish -> prune
 #
-# Images go to a GitHub release tagged ipq50xx-YYYY.MM.DD. Sysupgrade only: a board is
-# expected to run OpenWrt already. The exceptions publish initramfs-factory.ubi: the Xiaomi
-# AX3000T v2 in the 256m group, whose first install from stock runs from a RAM-booted
-# initramfs, and the TP-Link Archer AX55 v1 in the std group, whose units with the
-# RTL8367S-VB switch have no wired network on an image without its driver. An image of this
-# build written to the inactive UBI slot from a root shell on stock boots one without UART.
-# Upgrades of an installed board are ordinary sysupgrades. The H3C Magic boards (BX54 EU in
-# std, NX30 and RC3000 in 256m) also get their factory images, for the first install from
-# the stock web UI.
+# Images go to a GitHub release tagged ipq50xx-YYYY.MM.DD. One sysupgrade image per board,
+# plus the factory image its first install needs: the generic factory.ubi for every board
+# whose kernel sits inside the UBI volume, and the vendor container where the stock firmware
+# only takes its own (the list is in the upload step). The Xiaomi AX3000T v2 in the 256m
+# group and the TP-Link Archer AX55 v1 in the std group publish initramfs-factory.ubi too:
+# the first installs from a RAM-booted initramfs, the second covers units with the
+# RTL8367S-VB switch, which have no wired network on an image without its driver. Upgrades
+# of an installed board are ordinary sysupgrades. The H3C Magic boards (BX54 EU in std, NX30
+# and RC3000 in 256m) are installed from U-Boot with their factory.ubi; the stock-web-UI
+# factory-<model>.bin they still build is deliberately not published.
 #
 # Kernel modules: a kmod depends on kernel=<version>~<vermagic>, so it can only be installed on
 # an image from the same build. Each build's bin/targets/.../packages/ is therefore published on
@@ -80,9 +81,17 @@ jobs:
             echo "NSS offload for IPQ5018 boards (\`qualcommax/ipq50xx\`), built from \`${GITHUB_SHA::12}\`."
             echo "What is in it and how the plane comes up: README.ipq50xx.md in the repository."
             echo
-            echo "**Sysupgrade images only.** Flash \`openwrt-qualcommax-ipq50xx-<device>-squashfs-sysupgrade.bin\`"
-            echo "over a running OpenWrt; there is no factory image. A board that is not in official"
-            echo "OpenWrt needs a plain OpenWrt image built from this tree first."
+            echo "**One sysupgrade image per board, plus a factory image where the board has one.**"
+            echo "\`<device>-squashfs-sysupgrade.bin\` flashes over a running OpenWrt."
+            echo "\`<device>-squashfs-factory.ubi\` is the bare UBI volume, written with \`ubiformat\` from"
+            echo "U-Boot; where the stock firmware only takes its own container you get that instead or"
+            echo "as well (ELECOM / I-O DATA / Linksys / MERCUSYS \`.bin\`, GL.iNet and Xunison \`.img\`,"
+            echo "Netgear ui-factory.tar). The H3C Magic boards install from U-Boot with the factory.ubi;"
+            echo "the stock-web-UI \`.bin\` they still build is not published. The four Linksys MR/MX and"
+            echo "the AVM FRITZ!Box 4050 ship no factory.ubi: their kernel sits in its own mtd partition,"
+            echo "so a UBI volume on its own would not boot. The TP-Link EX511 v2 has no factory image"
+            echo "at all. A board that is not in official OpenWrt still needs a plain OpenWrt image from"
+            echo "this tree first."
             echo
             echo "**SQM in the NSS firmware** (\`sqm-scripts-nss\`, script \`nss-edma.qos\`) is in the image and"
             echo "switched off: set the queue in \`/etc/config/sqm\` to your WAN port and \`enabled '1'\`"
@@ -317,6 +326,24 @@ jobs:
           n_dev=$(grep -c '^CONFIG_TARGET_DEVICE_.*=y' .config)
           echo "sysupgrade images: $n_img of $n_dev boards"
           [[ "$n_img" -eq "$n_dev" ]] || { echo "::error::$n_img images for $n_dev boards"; exit 1; }
+          # Every board must ship a factory image as well: the generic squashfs-factory.ubi, or its
+          # vendor container. Two kinds of board are exempt, by name: those whose kernel sits
+          # outside the UBI volume, where a UBI image on its own would not boot, and the TP-Link
+          # EX511 v2, which defines no factory image at all (sysupgrade only, upstream).
+          tc="${TARGET//\//-}"
+          known=" linksys_mr5500 linksys_mx2000 linksys_mx5500 linksys_spnmx56 avm_fritzbox-4050 tplink_ex511-v2 "
+          nofac=''
+          for d in $(grep -oE '^CONFIG_TARGET_DEVICE_[a-z0-9]+_ipq50xx_DEVICE_[a-z0-9_-]+=y' .config \
+                     | sed 's/.*_DEVICE_//;s/=y$//'); do
+            if compgen -G "$out/openwrt-${tc}-${d}-*factory*" >/dev/null; then continue; fi
+            nofac="$nofac $d"
+          done
+          echo "boards with no factory image:${nofac:- none}"
+          for d in $nofac; do
+            [[ "$known" == *" $d "* ]] \
+              || { echo "::error::$d builds no factory image (add Device/UbiFit or list it as exempt)"; exit 1; }
+          done
+          echo "factory images: $(find "$out" -maxdepth 1 -name 'openwrt-*-*factory*' | wc -l) in $out"
           [[ -f "$out/packages/packages.adb" ]] || { echo "::error::no package index"; exit 1; }
           compgen -G "$out/packages/kmod-wireguard-*.apk" >/dev/null \
             || { echo "::error::kmod-wireguard missing from the repository"; exit 1; }
@@ -340,14 +367,23 @@ jobs:
         run: |
           set -euo pipefail
           out="bin/targets/${TARGET}"
+          # Every board ships its sysupgrade image. On top of that, every board whose kernel lives
+          # in the UBI volume ships the generic squashfs-factory.ubi (ubiformat from U-Boot), and
+          # the boards that need their own container ship that too: the ELECOM / I-O DATA / Linksys
+          # / MERCUSYS .bin, the GL.iNet and Xunison .img, Netgear's ui-factory.tar.
+          names=(-name 'openwrt-*-squashfs-sysupgrade.bin'); sums='sysupgrade\.bin'
+          names+=(-o -name 'openwrt-*-squashfs-factory.ubi')
+          # The H3C Magic boards still build one factory-<model>.bin per stock model name for
+          # their web UI. Keep it out of the release: they install the .ubi from U-Boot like the
+          # other NAND boards. The .bin wildcard would pick those files up, hence the exclusion;
+          # their .ubi comes through the line above.
+          names+=(-o -name 'openwrt-*-squashfs-factory*.bin' ! -name '*h3c_magic*')
+          names+=(-o -name 'openwrt-*-squashfs-factory*.img')
+          names+=(-o -name 'openwrt-*-squashfs-ui-factory.tar')
+          sums+='|squashfs-factory[^/]*\.(ubi|bin|img)|squashfs-ui-factory\.tar'
           # initramfs-factory.ubi only where a board uses it for its first install: the Xiaomi
           # AX3000T v2 and the Archer AX55 v1 (RTL8367S-VB units). Other boards build one too
           # (the Archer AX53/AX58 v2), but install otherwise.
-          names=(-name 'openwrt-*-squashfs-sysupgrade.bin'); sums='sysupgrade\.bin'
-          # The H3C Magic boards install from the stock web UI with a factory image (one per
-          # stock model name on the RC3000s), in both groups.
-          names+=(-o -name 'openwrt-*-h3c_magic-*-squashfs-factory-*.bin')
-          sums+='|h3c_magic-.*-squashfs-factory-.*\.bin'
           if [[ "$GROUP" == 256m ]]; then
             names+=(-o -name 'openwrt-*-xiaomi_mi-router-ax3000t-v2-initramfs-factory.ubi')
             sums+='|xiaomi_mi-router-ax3000t-v2-initramfs-factory\.ubi'
@@ -356,7 +392,10 @@ jobs:
             sums+='|tplink_archer-ax55-v1-initramfs-factory\.ubi'
           fi
           mapfile -t assets < <(find "$out" -maxdepth 1 -type f \( "${names[@]}" \))
-          grep -E "$sums" "$out/sha256sums" >"sha256sums-${GROUP}.txt"
+          # Same set as the assets: drop the H3C factory-<model>.bin lines the regex above still
+          # matches, keep their factory.ubi (the name has a dot, not a dash, after "factory").
+          grep -E "$sums" "$out/sha256sums" | grep -v 'h3c_magic.*-squashfs-factory-' \
+            >"sha256sums-${GROUP}.txt"
           cp "$out/config.buildinfo" "config-${GROUP}.buildinfo"
           # The feed commits this build used. feeds.conf.default names the nss feed by branch,
           # so the tag of this tree alone does not say which feed code is in the images.
