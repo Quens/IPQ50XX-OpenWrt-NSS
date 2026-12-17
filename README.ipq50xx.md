@@ -113,10 +113,14 @@ our own AX55 has the older RTL8367S.
 Every image is built with the whole plane in: `nss-tools-dwmac`, firmware
 12.5-210 in the `std` group and 12.2-156 in the `256m` group (12.2-156 in both
 up to `ipq50xx-2026.10.14`, 12.5-210 in both up to `ipq50xx-2026.11.11`), VLAN and PPPoE managers, ath11k with the NSS patches, plus `ip-full`
-and `iperf3` for checking it. There is no LuCI in the images:
-`apk update && apk add luci` installs it, and `apk add luci-app-nss` then adds
-Status -> NSS Offload. Like any package added later, LuCI is gone after a
-sysupgrade and has to be installed again. Boards come in two groups, because
+and `iperf3` for checking it. LuCI (Aurora theme, zh_Hans) is in the image,
+with two in-tree applications: `luci-app-nss` adds Status -> NSS Offload, and
+`luci-app-ledoff` adds System -> 指示灯, a daily window that switches all
+panel LEDs off and restores them afterwards. Its defaults are enabled=1,
+disable_led=0, start=00:00, end=07:00 — the window is off until `disable_led`
+is ticked. Both are built in this tree (not in an official feed) and published
+in the repository below, so after a sysupgrade they can be restored with
+`apk add luci-app-nss luci-app-ledoff`. Boards come in two groups, because
 the NSS firmware version and the NSS memory profile are a build-time choice for
 the whole image (both groups carry the 802.11s mesh offload). ath11k
 picks its own memory profile when a radio probes, from the RAM size (see

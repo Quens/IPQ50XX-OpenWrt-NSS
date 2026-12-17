@@ -302,6 +302,9 @@ jobs:
           # and their wpad-mesh-mbedtls lacks this tree's hostapd patches (the mesh peering after
           # a radio firmware restart) - README tells std users to install it from here.
           cp bin/packages/*/base/luci-app-nss-*.apk "bin/targets/${TARGET}/packages/"
+          # luci-app-ledoff is built in-tree too (no official feed); publish it so it can be
+          # reinstalled with `apk add` without pulling the apk from the image itself.
+          cp bin/packages/*/base/luci-app-ledoff-*.apk "bin/targets/${TARGET}/packages/"
           # and its translations, luci-i18n-nss-<lang>, once po/<lang>/nss.po exists for one
           for f in bin/packages/*/base/luci-i18n-nss-*.apk; do [ -e "$f" ] && cp "$f" "bin/targets/${TARGET}/packages/"; done
           if grep -q '^CONFIG_PACKAGE_wpad-mesh-mbedtls=[my]' .config; then
@@ -322,6 +325,8 @@ jobs:
             || { echo "::error::kmod-wireguard missing from the repository"; exit 1; }
           compgen -G "$out/packages/luci-app-nss-*.apk" >/dev/null \
             || { echo "::error::luci-app-nss missing from the repository"; exit 1; }
+          compgen -G "$out/packages/luci-app-ledoff-*.apk" >/dev/null \
+            || { echo "::error::luci-app-ledoff missing from the repository"; exit 1; }
           # one luci-i18n-nss-<lang> per translation in the tree; a po/<lang> without its
           # CONFIG_LUCI_LANG_<lang>=m in kmods-extra.config builds no package (10.18 shipped so)
           n_po=$(find package/nss/luci-app-nss/po -mindepth 1 -maxdepth 1 -type d ! -name templates | wc -l)
